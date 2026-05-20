@@ -161,6 +161,8 @@ class Coordinates:
     def convert(self, slc):
         """
         Converts a slice to be within the grid boundaries.
+        Resolves Python negative indices to positive equivalents
+        using the grid size for each dimension.
 
         Args:
             slc: The slice object.
@@ -173,10 +175,26 @@ class Coordinates:
         result = []
         for s, n in zip(slc, self.grid_size):
             if np.isscalar(s):
+                if isinstance(s, (int, np.integer)) and s < 0:
+                    s = int(n + s)
                 result.append(s)
             else:
+                start = s.start
+                stop = s.stop
+
+                if start is None:
+                    start = 0
+                if stop is None:
+                    stop = n
+
+                if start < 0:
+                    start = n + start
+                if stop < 0:
+                    stop = n + stop
+
                 result.append(slice(
-                    max(s.start, 0) if s.start is not None else 0,
-                    min(s.stop, n) if s.stop is not None else n,
-                    s.step))
+                    max(start, 0),
+                    min(stop, n),
+                    s.step
+                ))
         return tuple(result)
