@@ -45,7 +45,8 @@ void CompressedFile::put_array(
         const std::array<size_t, Dim>& shape,
         const std::array<size_t, Dim>& block_shape,
         const std::array<size_t, Dim>& strides,
-        bool compressed) {
+        bool compressed,
+        uint8_t block_layout) {
     static_assert(Dim <= 3, "Only 0-3 dimensional arrays are supported.");
     if (name.length() > 24) throw std::invalid_argument("Name must be within 24 characters.");
     if (m_entries.contains(name))
@@ -56,8 +57,8 @@ void CompressedFile::put_array(
     uint64_t array_offset = m_file.tellp();
     m_entries[name] = array_offset;
 
-    compress_array(m_default_config, data, m_file, shape, block_shape, strides, compressed);
-    write_header(); // Fix: Update the file header so the array metadata persists
+    compress_array(m_default_config, data, m_file, shape, block_shape, strides, compressed, block_layout);
+    write_header();
 }
 
 template<size_t Dim>
@@ -107,11 +108,16 @@ void CompressedFile::get_array_impl(const ArrayHeader& hdr,
             _bid /= grid[_d];
         }
 
+        std::array<size_t, Dim> b_start;
+        std::array<size_t, Dim> cb_shape;
+        compute_block_boundary<Dim>(
+            hdr.block_layout, hdr.shape, hdr.block_size,
+            grid, block_idx, b_start, cb_shape);
+
         bool overlap = true;
         for (size_t d = 0; d < Dim; ++d) {
-            size_t b_start = block_idx[d] * hdr.block_size[d];
-            size_t b_end = std::min(b_start + hdr.block_size[d], hdr.shape[d]);
-            if (b_end <= starts[d] || b_start >= starts[d] + extends[d]) {
+            size_t b_end = b_start[d] + cb_shape[d];
+            if (b_end <= starts[d] || b_start[d] >= starts[d] + extends[d]) {
                 overlap = false; break;
             }
         }
@@ -142,14 +148,16 @@ void CompressedFile::get_array_impl(const ArrayHeader& hdr,
                 _bid /= grid[_d];
             }
 
-            std::array<size_t, Dim> b_start;
-            std::array<size_t, Dim> current_block_shape;
-            size_t block_elements = 1;
-            for (size_t d = 0; d < Dim; ++d) {
-                b_start[d] = block_idx[d] * hdr.block_size[d];
-                current_block_shape[d] = std::min(hdr.block_size[d], hdr.shape[d] - b_start[d]);
-                block_elements *= current_block_shape[d];
-            }
+std::array<size_t, Dim> b_start;
+                    std::array<size_t, Dim> current_block_shape;
+                    compute_block_boundary<Dim>(
+                        hdr.block_layout, hdr.shape, hdr.block_size,
+                        grid, block_idx, b_start, current_block_shape);
+
+                    size_t block_elements = 1;
+                    for (size_t d = 0; d < Dim; ++d) {
+                        block_elements *= current_block_shape[d];
+                    }
 
             CompressConfig cfg(m_default_config);
             cfg.setDims(current_block_shape.begin(), current_block_shape.end());
@@ -221,7 +229,7 @@ void CompressedFile::get_array_impl(const ArrayHeader& hdr,
             const std::string&, const TYPE*, \
             const std::array<size_t, DIM>&, \
             const std::array<size_t, DIM>&, \
-            const std::array<size_t, DIM>&, bool);
+            const std::array<size_t, DIM>&, bool, uint8_t);
 
 #define DEFINE_PUT_ARRAY_T(TYPE) \
     DEFINE_PUT_ARRAY(TYPE, 1) \

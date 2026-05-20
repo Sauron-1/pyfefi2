@@ -57,7 +57,7 @@ class PyCompressedFile {
             cpp_repl = std::make_unique<CompressedFile>(filename, config, fmode, max_arrays);
         }
 
-        void put_array(const std::string& name, py::array arr, bool compressed=true) {
+        void put_array(const std::string& name, py::array arr, bool compressed=true, uint8_t block_layout=0) {
             std::vector<size_t> default_block_shape(arr.ndim());
             if (arr.ndim() == 3)
                 for (auto& s : default_block_shape) s = 64;
@@ -67,18 +67,18 @@ class PyCompressedFile {
                 for (auto& s : default_block_shape) s = 1024;
             else
                 throw std::invalid_argument("Unsupported dim: " + std::to_string(arr.ndim()));
-            put_array(name, arr, default_block_shape, compressed);
+            put_array(name, arr, default_block_shape, compressed, block_layout);
         }
 
-        void put_array(const std::string& name, py::array arr, std::vector<size_t> block_shape, bool compressed=true) {
+        void put_array(const std::string& name, py::array arr, std::vector<size_t> block_shape, bool compressed=true, uint8_t block_layout=0) {
             py::buffer_info buf = arr.request();
 
             if (buf.ndim == 1) {
-                dispatch_type<1>(name, buf, block_shape, compressed);
+                dispatch_type<1>(name, buf, block_shape, compressed, block_layout);
             } else if (buf.ndim == 2) {
-                dispatch_type<2>(name, buf, block_shape, compressed);
+                dispatch_type<2>(name, buf, block_shape, compressed, block_layout);
             } else if (buf.ndim == 3) {
-                dispatch_type<3>(name, buf, block_shape, compressed);
+                dispatch_type<3>(name, buf, block_shape, compressed, block_layout);
             } else {
                 throw std::runtime_error("Only 1D, 2D, and 3D arrays are currently supported.");
             }
@@ -94,22 +94,22 @@ class PyCompressedFile {
         std::unique_ptr<CompressedFile> cpp_repl;
 
         template<size_t Dim>
-        void dispatch_type(const std::string& name, const py::buffer_info& buf, const std::vector<size_t>& block_shape, bool compressed) {
-            if (buf.format == py::format_descriptor<float>::format()) do_put<float, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<double>::format()) do_put<double, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<int8_t>::format()) do_put<int8_t, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<uint8_t>::format()) do_put<uint8_t, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<int16_t>::format()) do_put<int16_t, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<uint16_t>::format()) do_put<uint16_t, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<int32_t>::format()) do_put<int32_t, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<uint32_t>::format()) do_put<uint32_t, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<int64_t>::format()) do_put<int64_t, Dim>(name, buf, block_shape, compressed);
-            else if (buf.format == py::format_descriptor<uint64_t>::format()) do_put<uint64_t, Dim>(name, buf, block_shape, compressed);
+        void dispatch_type(const std::string& name, const py::buffer_info& buf, const std::vector<size_t>& block_shape, bool compressed, uint8_t block_layout) {
+            if (buf.format == py::format_descriptor<float>::format()) do_put<float, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<double>::format()) do_put<double, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<int8_t>::format()) do_put<int8_t, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<uint8_t>::format()) do_put<uint8_t, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<int16_t>::format()) do_put<int16_t, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<uint16_t>::format()) do_put<uint16_t, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<int32_t>::format()) do_put<int32_t, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<uint32_t>::format()) do_put<uint32_t, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<int64_t>::format()) do_put<int64_t, Dim>(name, buf, block_shape, compressed, block_layout);
+            else if (buf.format == py::format_descriptor<uint64_t>::format()) do_put<uint64_t, Dim>(name, buf, block_shape, compressed, block_layout);
             else throw std::runtime_error("Unsupported data type.");
         }
 
         template<typename T, size_t Dim>
-        void do_put(const std::string& name, const py::buffer_info& buf, const std::vector<size_t>& block_shape, bool compressed) {
+        void do_put(const std::string& name, const py::buffer_info& buf, const std::vector<size_t>& block_shape, bool compressed, uint8_t block_layout) {
             std::array<size_t, Dim> shape;
             std::array<size_t, Dim> block;
             std::array<size_t, Dim> strides;
@@ -118,7 +118,7 @@ class PyCompressedFile {
                 block[i] = (i < block_shape.size()) ? block_shape[i] : 64;
                 strides[i] = buf.strides[i] / sizeof(T);
             }
-            cpp_repl->put_array<T, Dim>(name, static_cast<const T*>(buf.ptr), shape, block, strides, compressed);
+            cpp_repl->put_array<T, Dim>(name, static_cast<const T*>(buf.ptr), shape, block, strides, compressed, block_layout);
         }
 
         friend class PyArrayProxy;
@@ -314,10 +314,10 @@ void init_compress_ext(py::module_& m) {
             py::arg("abs_err") = 0.0, 
             py::arg("l2_err") = 0.0, 
             py::arg("psnr_err") = 0.0)
-        .def("put_array", static_cast<void (PyCompressedFile::*)(const std::string&, py::array, bool)>(&PyCompressedFile::put_array),
-             "Put an array into the compressed file with default block sizes.", py::arg("name"), py::arg("arr"), py::arg("compressed") = true)
-        .def("put_array", static_cast<void (PyCompressedFile::*)(const std::string&, py::array, std::vector<size_t>, bool)>(&PyCompressedFile::put_array),
-             "Put an array into the compressed file with specified block shapes.", py::arg("name"), py::arg("arr"), py::arg("block_shape"), py::arg("compressed") = true)
+        .def("put_array", static_cast<void (PyCompressedFile::*)(const std::string&, py::array, bool, uint8_t)>(&PyCompressedFile::put_array),
+             "Put an array into the compressed file with default block sizes.", py::arg("name"), py::arg("arr"), py::arg("compressed") = true, py::arg("block_layout") = 0)
+        .def("put_array", static_cast<void (PyCompressedFile::*)(const std::string&, py::array, std::vector<size_t>, bool, uint8_t)>(&PyCompressedFile::put_array),
+             "Put an array into the compressed file with specified block shapes.", py::arg("name"), py::arg("arr"), py::arg("block_shape"), py::arg("compressed") = true, py::arg("block_layout") = 0)
         .def("get_array", &PyCompressedFile::get_array, py::arg("name"), "Returns a proxy object allowing for array slice extraction.")
         .def("__getitem__", &PyCompressedFile::get_array, py::arg("name"), "Returns a proxy object allowing for array slice extraction.")
         .def("has_array", &PyCompressedFile::has_array, py::arg("name"), "Check if array presents in the dataset")

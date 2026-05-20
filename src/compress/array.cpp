@@ -99,7 +99,7 @@ struct PyCompressConfig {
 };
 
 template<typename T, size_t Dim>
-py::bytes py_compress_impl(const py::buffer_info& buf, std::vector<size_t> block_shape, bool do_compress, const PyCompressConfig& cfg) {
+py::bytes py_compress_impl(const py::buffer_info& buf, std::vector<size_t> block_shape, bool do_compress, uint8_t block_layout, const PyCompressConfig& cfg) {
     std::array<size_t, Dim> shape;
     std::array<size_t, Dim> block;
     std::array<size_t, Dim> strides;
@@ -110,22 +110,22 @@ py::bytes py_compress_impl(const py::buffer_info& buf, std::vector<size_t> block
     }
 
     auto config = cfg.get();
-    std::vector<char> buffer(minimum_array_buf_size<T, Dim>(config, shape, block, do_compress));
+    std::vector<char> buffer(minimum_array_buf_size<T, Dim>(config, shape, block, do_compress, block_layout));
     WriteBuffer writer(buffer.data());
     compress_array(
-            config, static_cast<const T*>(buf.ptr), writer, shape, block, strides, do_compress);
+            config, static_cast<const T*>(buf.ptr), writer, shape, block, strides, do_compress, block_layout);
     buffer.resize(writer.offset);
     return py::bytes(buffer.data(), writer.offset);
 }
 
 template<typename T>
-py::bytes py_compress_impl_dispatch(const py::buffer_info& buf, std::vector<size_t> block_shape, bool do_compress, const PyCompressConfig& cfg) {
+py::bytes py_compress_impl_dispatch(const py::buffer_info& buf, std::vector<size_t> block_shape, bool do_compress, uint8_t block_layout, const PyCompressConfig& cfg) {
     if (buf.ndim == 3)
-        return py_compress_impl<T, 3>(buf, block_shape, do_compress, cfg);
+        return py_compress_impl<T, 3>(buf, block_shape, do_compress, block_layout, cfg);
     if (buf.ndim == 2)
-        return py_compress_impl<T, 2>(buf, block_shape, do_compress, cfg);
+        return py_compress_impl<T, 2>(buf, block_shape, do_compress, block_layout, cfg);
     if (buf.ndim == 1)
-        return py_compress_impl<T, 1>(buf, block_shape, do_compress, cfg);
+        return py_compress_impl<T, 1>(buf, block_shape, do_compress, block_layout, cfg);
     throw std::invalid_argument("Unsupported dim: " + std::to_string(buf.ndim));
 }
 
@@ -133,7 +133,8 @@ py::bytes py_compress(
         py::array arr, bool do_compress,
         const std::string& err_mode,
         double rel_err, double abs_err,
-        double l2_err, double psnr_err) {
+        double l2_err, double psnr_err,
+        uint8_t block_layout) {
     std::vector<size_t> default_block_shape(arr.ndim());
     if (arr.ndim() == 3)
         for (auto& s : default_block_shape) s = 64;
@@ -150,25 +151,25 @@ py::bytes py_compress(
     py::buffer_info buf = arr.request();
     switch (dt) {
         case DataType::FLOAT32:
-            return py_compress_impl_dispatch<float>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<float>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::FLOAT64:
-            return py_compress_impl_dispatch<double>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<double>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::UINT8:
-            return py_compress_impl_dispatch<uint8_t>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<uint8_t>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::UINT16:
-            return py_compress_impl_dispatch<uint16_t>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<uint16_t>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::UINT32:
-            return py_compress_impl_dispatch<uint32_t>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<uint32_t>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::UINT64:
-            return py_compress_impl_dispatch<uint64_t>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<uint64_t>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::INT8:
-            return py_compress_impl_dispatch<int8_t>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<int8_t>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::INT16:
-            return py_compress_impl_dispatch<int16_t>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<int16_t>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::INT32:
-            return py_compress_impl_dispatch<int32_t>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<int32_t>(buf, default_block_shape, do_compress, block_layout, cfg);
         case DataType::INT64:
-            return py_compress_impl_dispatch<int64_t>(buf, default_block_shape, do_compress, cfg);
+            return py_compress_impl_dispatch<int64_t>(buf, default_block_shape, do_compress, block_layout, cfg);
         default: throw std::runtime_error("Unknown underlying data type.");
     }
 }
@@ -247,7 +248,8 @@ void init_comparray_functions(py::module_& m) {
                 py::arg("arr"), py::arg("do_compress")=true,
                 py::arg("err_mode") = "abs_and_rel",
                 py::arg("rel_err") = 1e-3, py::arg("abs_err") = 1e-3,
-                py::arg("l2_err") = 0, py::arg("psnr_err") = 0)
+                py::arg("l2_err") = 0, py::arg("psnr_err") = 0,
+                py::arg("block_layout") = 0)
         .def("decompress_array", &py_decompress, "Decompress 1-3D array",
                 py::arg("buf"))
         ;

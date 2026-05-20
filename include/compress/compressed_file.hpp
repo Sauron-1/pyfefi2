@@ -40,7 +40,8 @@ class CompressedFile {
                 const std::array<size_t, Dim>& shape,
                 const std::array<size_t, Dim>& block_shape,
                 const std::array<size_t, Dim>& strides,
-                bool compressed = true);
+                bool compressed = true,
+                uint8_t block_layout = 0);
 
         ArrayHeader read_array_header(const std::string& name) {
             uint64_t offset = m_entries.at(name);
