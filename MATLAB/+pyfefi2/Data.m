@@ -73,10 +73,35 @@ classdef Data < handle
             obj.PythonData = py.pyfefi2.Data(py_cfg, py.kwargs(s));
         end
 
+        function delete(obj)
+            if ~isempty(obj.PythonData)
+                obj.PythonData = [];
+            end
+            if ~isempty(obj.Config)
+                obj.Config = [];
+            end
+        end
+
         function val = get(obj, frame, name)
             % GET Access data: data.get(frame, 'Ni')
             args = py.tuple({int32(frame), name});
-            val = double(obj.PythonData.__getitem__(args));
+            getitem = py.getattr(obj.PythonData, '__getitem__');
+            py_val = getitem(args);
+            val = double(py_val);
+            clear py_val getitem args;
+        end
+
+        function val = time(obj, frame)
+            py_val = obj.PythonData.time(frame);
+            val = double(py_val);
+            clear py_val;
+        end
+
+        function val = interpolate(obj, points, frame, name)
+            py_points = obj.to_py(points);
+            py_val = obj.PythonData.interpolate(py_points, frame, name);
+            val = double(py_val);
+            clear py_val py_points;
         end
 
         function varargout = subsref(obj, s)
@@ -84,19 +109,61 @@ classdef Data < handle
             if strcmp(s(1).type, '()') && numel(s(1).subs) == 2
                 val = obj.get(s(1).subs{1}, s(1).subs{2});
                 if numel(s) > 1
-                    varargout = {builtin('subsref', val, s(2:end))};
+                    if nargout == 0
+                        builtin('subsref', val, s(2:end));
+                    else
+                        [varargout{1:nargout}] = builtin('subsref', val, s(2:end));
+                    end
                 else
-                    varargout = {val};
+                    varargout{1} = val;
                 end
             else
-                [varargout{1:nargout}] = builtin('subsref', obj, s);
+                if nargout == 0
+                    builtin('subsref', obj, s);
+                else
+                    [varargout{1:nargout}] = builtin('subsref', obj, s);
+                end
             end
         end
 
         % Coordinate Getters
-        function v = get.x(obj), v = double(obj.PythonData.x); end
-        function v = get.y(obj), v = double(obj.PythonData.y); end
-        function v = get.z(obj), v = double(obj.PythonData.z); end
+        function v = get.x(obj)
+            % 【修改】拆分获取和转换步骤，显式清除避免泄漏
+            py_x = py.getattr(obj.PythonData, 'x');
+            v = double(py_x);
+            clear py_x;
+        end
+
+        function v = get.y(obj)
+            py_y = py.getattr(obj.PythonData, 'y');
+            v = double(py_y);
+            clear py_y;
+        end
+
+        function v = get.z(obj)
+            py_z = py.getattr(obj.PythonData, 'z');
+            v = double(py_z);
+            clear py_z;
+        end
+
+        % Cache management
+        function clear_cache(obj)
+            obj.PythonData.clear();
+        end
+    end
+
+    methods (Access = private)
+        function py_obj = to_py(~, data)
+            try
+                py_obj = py.numpy.array(data);
+            catch
+                if isvector(data)
+                    py_obj = py.list(num2cell(data));
+                else
+                    error('Data conversion to Python failed: ensure numpy is accessible or simplify data shape.');
+                end
+            end
+        end
     end
 
     methods (Static)

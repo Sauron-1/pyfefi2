@@ -21,7 +21,8 @@ classdef Units < handle
         
         function val = get(obj, name)
             % GET Retrieve unit value by name (e.g., 'm', 'B_norm')
-            val = double(obj.PythonUnits.__getitem__(name));
+            getitem = py.getattr(obj.PythonUnits, '__getitem__');
+            val = double(getitem(name));
         end
         
         function varargout = subsref(obj, s)

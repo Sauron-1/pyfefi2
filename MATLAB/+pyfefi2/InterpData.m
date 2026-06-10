@@ -39,7 +39,20 @@ classdef InterpData < handle
         
         function val = get(obj, frame, name)
             args = py.tuple({int32(frame), name});
-            val = double(obj.PythonInterpData.__getitem__(args));
+            getitem = py.getattr(obj.PythonInterpData, '__getitem__');
+            val = double(getitem(args));
+        end
+
+        function val = time(obj, frame)
+            val = double(obj.PythonInterpData.time(frame));
+        end
+
+        function val = interpolate(obj, points, frame, name)
+            val = double(obj.PythonInterpData.interpolate(obj.to_py(points), frame, name));
+        end
+
+        function val = interp_raw(obj, points, frame, name)
+            val = double(obj.PythonInterpData.interp_raw(obj.to_py(points), frame, name));
         end
         
         function varargout = subsref(obj, s)
@@ -56,9 +69,26 @@ classdef InterpData < handle
         end
         
         % Coordinate Getters
-        function v = get.x(obj), v = double(obj.PythonInterpData.x); end
-        function v = get.y(obj), v = double(obj.PythonInterpData.y); end
-        function v = get.z(obj), v = double(obj.PythonInterpData.z); end
+        function v = get.x(obj)
+            v = double(py.getattr(obj.PythonInterpData, 'x'));
+        end
+
+        function v = get.y(obj)
+            v = double(py.getattr(obj.PythonInterpData, 'y'));
+        end
+
+        function v = get.z(obj)
+            v = double(py.getattr(obj.PythonInterpData, 'z'));
+        end
+
+        % Cache management
+        function clear_cache(obj)
+            obj.PythonInterpData.clear();
+        end
+
+        function clear_raw_cache(obj)
+            obj.PythonInterpData.clear_raw();
+        end
     end
     
     methods (Static, Access = private)
