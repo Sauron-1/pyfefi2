@@ -118,6 +118,9 @@ class Data:
         self.use_cache = use_cache and self.coordinates.can_cache
         self.save_cache = save_cache and self.coordinates.can_cache
 
+    def get_frames(self):
+        return self.config.get_frames()
+
     def _calc_size(self):
         size = 0
         for k, v in self.array_caches.items():
@@ -295,6 +298,9 @@ class InterpData:
         self.max_memory = max_memory
         self.max_arrays = (max_memory / array_size) - 6
         self.array_caches = OrderedDict()
+
+    def get_frames(self):
+        return self.config.get_frames()
 
     def _init_coords(self):
         if self._coords_initialized:

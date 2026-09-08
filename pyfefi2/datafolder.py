@@ -16,6 +16,10 @@ class DataFolder:
         raise NotImplementedError()
 
     @abstractmethod
+    def init(self):
+        raise NotImplementedError()
+
+    @abstractmethod
     def list(self):
         raise NotImplementedError()
 
@@ -48,6 +52,9 @@ class LocalFolder(DataFolder):
     def refresh(self):
         pass
 
+    def init(self):
+        pass
+
     def list(self):
         return os.listdir(self.path)
 
@@ -75,6 +82,7 @@ class HttpFolder(DataFolder):
         self.path = path
         self.auth = Auth()
         self.files = []
+        self.known_files = set()
 
     def type(self):
         return 'http'
@@ -87,6 +95,10 @@ class HttpFolder(DataFolder):
         )
         self.files = resp.json()['files']
 
+    def init(self):
+        if len(self.files) == 0:
+            self.refresh()
+
     def list(self):
         return set(self.files)
 
@@ -95,7 +107,12 @@ class HttpFolder(DataFolder):
 
     def has_data(self, prefix, frame):
         base = prefix + f'{frame:05d}'
-        return self.exists(base + '.nc') or self.exists(base + '.sz3')
+        if base in self.known_files:
+            return True
+        has_file = self.exists(base + '.nc') or self.exists(base + '.sz3')
+        if has_file:
+            self.known_files.add(base)
+        return has_file
 
     def read_file(self, fn):
         resp = requests.get(

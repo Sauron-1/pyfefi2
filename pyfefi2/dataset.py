@@ -65,14 +65,17 @@ class HttpDataset(Dataset):
     def __init__(self, url: str, auth: Auth):
         self.url = url
         self.auth = auth
+        self.known_arrays = dict()
 
     def has_array(self, name):
-        resp = requests.get(
-            self.url,
-            headers = self.auth.get_headers(),
-            params = dict(q='has', name=name)
-        )
-        return resp.text == 'T'
+        if not name in self.known_arrays:
+            resp = requests.get(
+                self.url,
+                headers = self.auth.get_headers(),
+                params = dict(q='has', name=name)
+            )
+            self.known_arrays[name] = resp.text == 'T'
+        return self.known_arrays[name]
 
     def get(self, name, slices):
         resp = requests.get(

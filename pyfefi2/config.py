@@ -30,7 +30,7 @@ class Config:
             Re (float, optional): The Earth radius in meters. Defaults to 6371e3.
         """
         self.folder = open_folder(path)
-        self.folder.refresh()
+        self.folder.init()
 
         #conf_file = os.path.join(path, 'fefi.input')
         #if not os.path.exists(conf_file):
@@ -161,7 +161,7 @@ class Config:
         prefixes = ['fieldds', 'fieldns', 'fieldmp', 'fieldeq']
         prefix = prefixes[self.diag_idx]
 
-        self.folder.refresh()
+        self.folder.init()
         if self.diag_idx > 0:
             self._prefix = prefix
         elif self.folder.has_data(prefix, 1):
@@ -184,6 +184,20 @@ class Config:
                 self._Re = 6371e3
                 self._prefix = 'field'
         return self._prefix
+
+    def get_frames(self):
+        # Force a refresh
+        self.folder.refresh()
+        prefix = self.get_prefix()
+        prefix_len = len(prefix)
+
+        files = self.folder.list()
+        frames = []
+        for f in files:
+            if f.startswith(prefix):
+                frames.append(int(f[prefix_len:][:5]))
+        frames.sort()
+        return frames
 
     @property
     def Re(self):
