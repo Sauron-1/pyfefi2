@@ -79,3 +79,80 @@ You'll need to provide your username and public key to the maintainer of the rem
 ```
 
 Data accessed via this method is compressed with the [SZ3](https://github.com/szcompressor/SZ3) lossy compression library. The default error is `1e-3`, which should be sufficiently accurate for most use cases.
+
+### Data server permissions
+
+The server requires Linux with /proc/self/fd available. Install the server
+dependencies with `python -m pip install '.[server]'` from the checkout.
+Building pylibacl requires the ACL development headers (libacl1-dev on Debian).
+Clients do not need the server dependencies.
+
+Pass a trusted JSON file to `start_server` as `key_path` or set
+`PYFEFI_TRUSTED_KEY_PATH`. Keep it outside the served tree and writable only by
+administrators. Run the server as an unprivileged account with read access to
+the data it should serve. Use HTTPS and disable shared caching of signed requests.
+
+Replace each placeholder below with the corresponding user's base64 Ed25519
+public key from `Auth.print()`. In this example, `research` is a Linux group.
+
+```json
+{
+  "groups": {
+    "all": {"whitelist": ["/"]},
+    "students": {"whitelist": ["teaching/"], "blacklist": ["teaching/answers/"]},
+    "restricted": {"blacklist": ["private/"]}
+  },
+  "users": [
+    {
+      "name": "alice",
+      "keys": ["ALICE_PUBLIC_KEY"],
+      "groups": ["students", "research"],
+      "whitelist": ["shared/notes.txt"],
+      "blacklist": ["embargoed/"]
+    },
+    {
+      "name": "bob",
+      "keys": ["BOB_PUBLIC_KEY"],
+      "groups": ["all", "restricted"]
+    }
+  ]
+}
+```
+
+**Access defaults to denied.** The server combines the signed user's rules
+with all assigned group rules. A matching blacklist always denies access.
+Otherwise, a matching whitelist or a Linux group grant permits access.
+A blacklist alone grants nothing. Bob can read everything except private/
+because he has an explicit grant for the served root. Alice can read the
+teaching materials and notes plus any Linux group grants. The two exclusions
+apply even when research grants access.
+
+- The administrator assigns groups in the user's `groups` array. Configured
+  names take precedence over identically named Linux groups. Other names are
+  looked up on the server. Unknown groups are logged and ignored. No local
+  login or implicit group membership is used.
+- Linux grants use the owning group and named POSIX group ACL entries, subject
+  to the ACL mask. Owner, named user and world permissions do not grant remote
+  access. Traversal requires group search permission on each directory from
+  the served root. Reading requires file read permission. Listing requires
+  directory read and search permissions. A missing Linux grant leaves
+  configured whitelists in effect.
+- Paths are relative to the served root. A single leading or trailing slash
+  is optional. A rule matches a file or a directory and its descendants.
+  Use `/` for the whole tree. Empty paths, repeated separators, backslashes
+  and dot or parent components are invalid. A whitelisted descendant permits
+  filtered navigation through its ancestors. Each entry is checked separately.
+- Only regular files and directories are served. Symlinks are excluded.
+  Keep the tree under trusted management, since hard links and mounts can
+  expose the same data under multiple names.
+- For dataset operations, authorize the actual filename including its suffix.
+  The server selects .sz3 first and tries .nc only if .sz3 is absent. A
+  blacklisted dataset request or selected file is denied. Raw downloads
+  serve exactly the named file.
+
+The old `mode` and `folders` fields are rejected. Each user needs a `name` and
+at least one key in `keys` or `key`. Separate records for the same name must
+use distinct keys. Only the record that verifies the signature applies.
+Unknown fields and duplicate JSON keys are invalid. The server validates the
+file at startup and checks it on every request. Replace it atomically when
+editing. An unreadable or invalid update prevents access until corrected.
