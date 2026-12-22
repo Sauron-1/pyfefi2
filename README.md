@@ -84,7 +84,6 @@ Data accessed via this method is compressed with the [SZ3](https://github.com/sz
 
 The server requires Linux with /proc/self/fd available. Install the server
 dependencies with `python -m pip install '.[server]'` from the checkout.
-Building pylibacl requires the ACL development headers (libacl1-dev on Debian).
 Clients do not need the server dependencies.
 
 Pass a trusted JSON file to `start_server` as `key_path` or set
@@ -131,20 +130,24 @@ apply even when research grants access.
   names take precedence over identically named Linux groups. Other names are
   looked up on the server. Unknown groups are logged and ignored. No local
   login or implicit group membership is used.
-- Linux grants use the owning group and named POSIX group ACL entries, subject
-  to the ACL mask. Owner, named user and world permissions do not grant remote
-  access. Traversal requires group search permission on each directory from
-  the served root. Reading requires file read permission. Listing requires
-  directory read and search permissions. A missing Linux grant leaves
-  configured whitelists in effect.
+- Linux grants require at least one assigned Linux group. For each path, the
+  server uses the group permissions if the owning group matches any assigned
+  Linux group. Otherwise it uses the other permissions. Reading a file
+  requires read permission. Listing a directory requires read and search
+  permissions. Each directory along the requested path needs search permission.
+  The check ignores owner permissions and ACL entries. With an
+  [extended ACL](https://man7.org/linux/man-pages/man5/acl.5.html), the
+  group bits can reflect the ACL mask and overstate the owning group's access.
 - Paths are relative to the served root. A single leading or trailing slash
   is optional. A rule matches a file or a directory and its descendants.
   Use `/` for the whole tree. Empty paths, repeated separators, backslashes
   and dot or parent components are invalid. A whitelisted descendant permits
   filtered navigation through its ancestors. Each entry is checked separately.
-- Only regular files and directories are served. Symlinks are excluded.
-  Keep the tree under trusted management, since hard links and mounts can
-  expose the same data under multiple names.
+- The server follows symlinks to regular files and directories, including
+  targets outside the served root. Linux permissions refer to the target.
+  Configured rules apply to the requested name. A blacklisted target inside
+  the served tree stays blocked through a symlink. Keep links under trusted
+  management and keep credentials out of all reachable directories.
 - For dataset operations, authorize the actual filename including its suffix.
   The server selects .sz3 first and tries .nc only if .sz3 is absent. A
   blacklisted dataset request or selected file is denied. Raw downloads

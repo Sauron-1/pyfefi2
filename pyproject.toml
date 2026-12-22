@@ -31,7 +31,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-server = ["aiohttp", "pylibacl"]
+server = ["aiohttp"]
 
 [tool.setuptools]
 packages = ["pyfefi2", "pyfefi2.fns"]
